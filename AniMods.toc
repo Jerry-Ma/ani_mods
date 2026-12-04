@@ -29,6 +29,7 @@ Modules\ChatContextSwitch.lua
 Modules\CVarLock.lua
 Modules\DamageMeter.lua
 Modules\EllesmereUIMisc.lua
+Modules\EventButton.lua
 Modules\ExtraButtonClicks.lua
 Modules\GearSync.lua
 Modules\GroupRoles.lua

@@ -1296,6 +1296,12 @@ both toggleable in **General**.
   client startup, so a correction applies after a **full restart**. The module remembers
   the value the session started with and says so in chat and in the panel instead of
   reporting the lock as in effect. Each lock has its own switch; add more to `LOCKS`.
+- **Hide Event Button** — hides `MinimapBackdrop.ExternalEventURLButton`, Blizzard's
+  glowing minimap button for an out-of-game event page (活动 on zhCN, tooltip
+  `GAMEMENU_EXTERNALEVENT`). Blizzard re-shows it from its own `Refresh()` on
+  `EXTERNAL_EVENT_URL_CHANGED` and `OnShow`, so the hold is an `OnShow` hook. Switching
+  the module off calls that same `Refresh()` to give the decision back. EllesmereUIMinimap
+  only repositions it, so there's no overlap.
 - **Built-in Damage Meter** — retail ships a meter (`C_DamageMeter` plus the
   `Blizzard_DamageMeter` LOD addon) that every meter addon switches off to avoid two
   windows showing the same numbers. This switches it back on for a setup that has none.
