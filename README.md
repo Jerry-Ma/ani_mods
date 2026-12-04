@@ -1288,6 +1288,14 @@ both toggleable in **General**.
   the same account-earned filter — that flag is true for things already earned on another
   character, which is most of what fires while levelling an alt. **Stands down under
   NDui**: a duplicate here isn't overhead, it's two files for every achievement.
+- **CVar Lock** — holds chosen console variables at a fixed value: written at login and
+  written back on the `CVAR_UPDATE` that changed them, so no polling. The first entry is
+  `overrideArchive = 0`, the CN client's 反和谐 switch, which patches and settings resets
+  quietly flip back. EllesmereUI_WindTools and NDui both *set* it, once, but neither holds
+  it, and neither exists on Forever, so there's no stand-down condition. It's read at
+  client startup, so a correction applies after a **full restart**. The module remembers
+  the value the session started with and says so in chat and in the panel instead of
+  reporting the lock as in effect. Each lock has its own switch; add more to `LOCKS`.
 - **Built-in Damage Meter** — retail ships a meter (`C_DamageMeter` plus the
   `Blizzard_DamageMeter` LOD addon) that every meter addon switches off to avoid two
   windows showing the same numbers. This switches it back on for a setup that has none.

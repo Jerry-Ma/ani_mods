@@ -26,6 +26,7 @@ Modules\AutoCombatLog.lua
 Modules\BarToggle.lua
 Modules\CDMSounds.lua
 Modules\ChatContextSwitch.lua
+Modules\CVarLock.lua
 Modules\DamageMeter.lua
 Modules\EllesmereUIMisc.lua
 Modules\ExtraButtonClicks.lua
