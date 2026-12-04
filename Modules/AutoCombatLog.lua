@@ -33,8 +33,9 @@
 -- under anyone else -- which meant the answer to "what do I log?" came from
 -- whichever addon happened to be installed, and changing it meant finding that
 -- addon's panel. Being consistent about it is most of the point of a module
--- that otherwise just flips someone else's switch. Only the seven content
--- switches propagate; every other setting those addons have is left alone.
+-- that otherwise just flips someone else's switch. Only the content switches
+-- propagate (seven on retail, two on WoW Forever, which has no difficulties to
+-- tell apart); every other setting those addons have is left alone.
 --
 -- The port follows EllesmereUIQoL's version, which is itself the shape MRT
 -- established. Its thresholds are the load-bearing part and are NOT guesses:
@@ -128,9 +129,18 @@ local TRIGGER_DEFAULTS = {
     logArena    = false,
     logScenario = false,
     delayStop   = true,
+    -- WoW Forever's two. Its content is vanilla raids and dungeons with none
+    -- of the retail difficulties, map-ID thresholds, keystones or arenas, so
+    -- EllesmereUIQoL asks only "raid?" and "dungeon?" there -- and these
+    -- mirror its defaults: raids on, dungeons off until chosen.
+    logRaid     = true,
+    logDungeon  = false,
 }
 
-local TRIGGER_ROWS = {
+local TRIGGER_ROWS = AniMods.IS_FOREVER and {
+    { key = "logRaid",     label = "Raids" },
+    { key = "logDungeon",  label = "Dungeons" },
+} or {
     { key = "logMythic",   label = "Raid: Mythic" },
     { key = "logHeroic",   label = "Raid: Heroic" },
     { key = "logNormal",   label = "Raid: Normal" },
@@ -140,7 +150,7 @@ local TRIGGER_ROWS = {
     { key = "logScenario", label = "Group scenarios" },
 }
 
--- Only the seven content switches propagate. `delayStop` is deliberately not in
+-- Only the content switches propagate. `delayStop` is deliberately not in
 -- this list: EllesmereUI spells it `delaystop` and MRT has no equivalent at
 -- all, so it is pushed separately where it exists.
 local TRIGGER_KEYS = {}
@@ -154,6 +164,13 @@ end
 
 local function ZoneShouldBeLogged()
     local _, zoneType, rawDiff, _, playerCap, _, _, rawMapID = _G.GetInstanceInfo()
+
+    if AniMods.IS_FOREVER then
+        if zoneType == "raid" then return Trigger("logRaid") end
+        if zoneType == "party" then return Trigger("logDungeon") end
+        return false
+    end
+
     local diff  = tonumber(rawDiff)
     local mapID = tonumber(rawMapID)
     if not diff or not mapID then return false end
@@ -288,10 +305,12 @@ end
 -- Which field each backend spells a content switch as.
 --
 -- EllesmereUIQoL uses the same names this module does, because this module's
--- port came from it. MRT states four of them BACKWARDS -- `disableMythic` is
+-- port came from it -- except on Forever, where its "raid" switch is the
+-- retail Normal-raid field reused, and its dungeon switch exists on that
+-- client only. MRT states four of them BACKWARDS -- `disableMythic` is
 -- absent when Mythic raids ARE logged -- so those carry `invert`, and writing
 -- one means writing nil rather than false: MRT tests presence, and `false` is
--- present.
+-- present. MRT has no Forever switches; a key it lacks is simply not pushed.
 local EUI_FIELDS = {
     logMythic   = { field = "logMythic" },
     logHeroic   = { field = "logHeroic" },
@@ -300,6 +319,8 @@ local EUI_FIELDS = {
     log5pp      = { field = "log5pp" },
     logArena    = { field = "logArena" },
     logScenario = { field = "logScenario" },
+    logRaid     = { field = "logNormal" },
+    logDungeon  = { field = "logDungeon" },
 }
 
 local MRT_FIELDS = {
@@ -312,17 +333,19 @@ local MRT_FIELDS = {
     logScenario = { field = "enable3ppBFA" },
 }
 
--- `nil` rather than `false` for the off state throughout. EllesmereUIQoL reads
--- its switches with an explicit `== nil` default test so either works there,
--- but MRT tests truthiness on presence, and its options pane writes nil -- so
--- nil is the spelling both understand.
-local function PushFields(config, fields)
+-- The off state is spelled per backend, and the two spellings are not
+-- interchangeable. MRT tests truthiness on presence and its options pane
+-- writes nil, so off is nil there. EllesmereUIQoL reads `nil` as "use my
+-- default" -- and its default is ON for Normal, LFR and Arenas, the three this
+-- module defaults OFF -- so off has to be an explicit false there, or turning
+-- a switch off here silently leaves EllesmereUI logging it.
+local function PushFields(config, fields, offValue)
     for _, key in ipairs(TRIGGER_KEYS) do
         local map = fields[key]
         if map then
             local want = Trigger(key)
             if map.invert then want = not want end
-            config[map.field] = want or nil
+            if want then config[map.field] = true else config[map.field] = offValue end
         end
     end
 end
@@ -336,10 +359,11 @@ local BACKENDS = {
         PushTriggers = function()
             local c = EUIConfig()
             if not c then return end
-            PushFields(c, EUI_FIELDS)
+            PushFields(c, EUI_FIELDS, false)
             -- EllesmereUI's own spelling, lowercase s, and the only backend
-            -- with the idea at all.
-            c.delaystop = Trigger("delayStop") or nil
+            -- with the idea at all. Explicit false for the same reason as
+            -- above: its default for this one is on too.
+            c.delaystop = Trigger("delayStop")
             if c.enabled then _G._EUI_AutoLogging_Check() end
         end,
         IsOn = function()
@@ -365,7 +389,7 @@ local BACKENDS = {
         PushTriggers = function()
             local mod, cfg = MRTParts()
             if not (mod and cfg) then return end
-            PushFields(cfg, MRT_FIELDS)
+            PushFields(cfg, MRT_FIELDS, nil)
             -- No delay-stop here to push: MRT stops the moment the zone says
             -- no. Nothing is invented for it -- a setting this panel shows but
             -- that does nothing under the running backend would be a lie.

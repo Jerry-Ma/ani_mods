@@ -1,4 +1,4 @@
-## Interface: 120100
+## Interface: 120100, 16001
 ## Title: AniMods
 ## Notes: Ani's personal collection of small WoW UI patches and QoL tweaks, cherry-picked from other addons.
 ## Author: Ani

@@ -99,6 +99,33 @@ local function CompareVersions(a, b)
 end
 AniMods.CompareVersions = CompareVersions
 
+-- ── Client ────────────────────────────────────────────────────────────────────
+
+-- WoW Forever (Blizzard's game type "camelot") is the retail 12.x engine and
+-- API running vanilla content, so the same files load on both -- the .toc
+-- lists both interface numbers. Forever reports a 1.60+ toc (16001), Classic
+-- Era 115xx and retail 12xxxx, so the ranges never meet. Read off the toc
+-- number rather than WOW_PROJECT_ID, the way EllesmereUI_ClientGate.lua does:
+-- it is the one signal every Forever build has reported the same way.
+--
+-- The API surface is nearly identical (Blizzard_APIDocumentationGenerated on
+-- the two branches differs by a few dozen store/Delves calls AniMods never
+-- touches). What differs is the GAME: no Mythic+, no hero talents, no saved
+-- talent loadouts, and spec switching is classic dual spec (spec groups)
+-- rather than SetSpecialization. Modules built on those take RETAIL_ONLY.
+local INTERFACE = select(4, _G.GetBuildInfo())
+AniMods.IS_FOREVER = INTERFACE >= 16000 and INTERFACE < 20000
+
+-- A condition entry, shared so every retail-only module says it the same way.
+-- Hard, not soft: there is nothing to "run anyway" against on a client that
+-- lacks the system the module is about.
+AniMods.RETAIL_ONLY = {
+    text = "Retail client",
+    help = "Built on a retail-only system. WoW Forever runs the same engine "
+        .. "but not this part of the game.",
+    met  = function() return not AniMods.IS_FOREVER end,
+}
+
 -- ── Event coalescing ──────────────────────────────────────────────────────────
 
 -- Wraps `fn` so that a burst of calls collapses into a single deferred call on

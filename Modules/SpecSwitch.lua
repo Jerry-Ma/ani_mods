@@ -45,6 +45,10 @@ local SpecSwitch = {
         { text = "NDui not loaded",
           help = "NDui's infobar ships its own spec and loot-spec switcher.",
           met = function() return not AniMods.IsAddOnLoaded("NDui") end },
+        -- Forever switches between two spec GROUPS (classic dual spec, through
+        -- C_SpecializationInfo.SetActiveSpecGroup); there is no list of specs
+        -- to pick from for SetSpecialization, and no loot spec.
+        AniMods.RETAIL_ONLY,
     },
 }
 

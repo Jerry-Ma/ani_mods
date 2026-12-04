@@ -404,6 +404,37 @@ counts on a *different surface* so suppressing a databar widget over it was the 
 call rather than the addon's. That argument was sound; the call was subsequently made.
 It is recorded in the module so the next reader doesn't undo it a third time.
 
+### Retail and WoW Forever
+
+The same files load on both clients: the `.toc` lists `120100, 16001`, one `.toc` with
+both numbers rather than a `_Forever.toc`, which is how EllesmereUI ships too. Forever
+(Blizzard's game type `camelot`) is the retail 12.x engine and API with vanilla content,
+so this costs almost nothing in code. Diffing `Blizzard_APIDocumentationGenerated` on
+wow-ui-source's `forever` and `live` branches (1.60.1.71139 against 12.1.7.71263) finds
+only a few dozen store, Delves and WoWHack calls missing on Forever, and AniMods uses none
+of them. Every `C_` call and every event here exists on both.
+
+What differs is the game, and `AniMods.IS_FOREVER` (read off the toc number in `Core.lua`,
+the way `EllesmereUI_ClientGate.lua` does) is how a module asks:
+
+- Modules built on a system Forever lacks put the shared `AniMods.RETAIL_ONLY` entry in
+  their `conditions`. Forever has classic dual spec (two spec groups switched with
+  `C_SpecializationInfo.SetActiveSpecGroup`), not `SetSpecialization`, no loot spec, no
+  saved talent loadouts and no hero talents, so **Spec Switch** and **Gear Sync** take it.
+  Talent Loadouts already stands down without TalentLoadoutManager, which Forever has no
+  build of.
+- Modules that work on both and only differ in data branch on `IS_FOREVER` inside.
+  **Auto Combat Log** shows two switches on Forever, Raids and Dungeons, because there
+  are no difficulties, keystones or arenas to tell apart. They write through to the same
+  EllesmereUIQoL fields its own Forever branch reads: `logNormal` and `logDungeon`.
+- Modules gated on an addon (MeetingStone, NSRT Misc) need nothing: the addon isn't
+  installed on Forever, so the existing condition says so.
+
+The two clients keep separate SavedVariables (`_forever_\WTF` against `_retail_\WTF`),
+so settings never cross over. The Forever install is a directory junction,
+`_forever_\Interface\AddOns\AniMods` → `_retail_\Interface\AddOns\AniMods`, so the one git
+checkout serves both.
+
 ### Doing nothing when nothing happened
 
 The addon runs **no periodic work of any kind** — no `OnUpdate`, no `NewTicker`. Every
@@ -1233,6 +1264,10 @@ both toggleable in **General**.
   log its own last decision says shouldn't be running and neither knows nor cares who
   started it. Others are switched off and **put back** when this module is disabled.
   *What* to log is AniMods' setting, written through to whichever backend is running.
+  The off state is spelled per backend: MRT wants the field absent, but EllesmereUIQoL
+  reads an absent field as its own default, which is *on* for Normal, LFR, Arenas and
+  the 30s delay, so it gets an explicit `false`. Until that was split, switching those
+  off here left EllesmereUI logging them.
 - **Plugin Buttons** — addon minimap buttons and your own slash commands as data bar
   widgets, because text identifies addons and 32px minimap art doesn't. LibDBIcon buttons
   already come from LDB objects, but those are type `launcher` — icon and OnClick, no

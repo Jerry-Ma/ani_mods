@@ -48,9 +48,14 @@ local GearSync = {
     description = "Equips the gear set matching the talent loadout you apply.",
     dbKey = "gearSync",
     category = "Automation",
-    -- No conditions. It reads whichever loadout source is present, and an
+    -- Only the client. It reads whichever loadout source is present, and an
     -- install with neither simply has no name to match on -- which the panel
-    -- says in a row rather than as a red badge.
+    -- says in a row rather than as a red badge. Forever is different in kind:
+    -- its talents are two spec groups with no saved loadouts at all, so there
+    -- is never a name, and the widget would sit amber for the whole session.
+    conditions = {
+        AniMods.RETAIL_ONLY,
+    },
 }
 
 local Broker = AniMods.Broker
