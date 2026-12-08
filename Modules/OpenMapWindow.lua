@@ -221,6 +221,25 @@ local function EUIShell()
     return type(d) == "table" and d or nil
 end
 
+-- Blizzard's pieces, faded for the bare view and given back the alpha they
+-- HAD -- not 1. Under EllesmereUIBlizzardSkin they were already at 0 (its
+-- FadeRegions), and putting them back at 1 drew Blizzard's window over its
+-- skin, which is what the full view looked like before this.
+local savedAlpha = {}
+local function ApplyArt(float)
+    for _, piece in pairs(ArtPieces()) do
+        if piece.SetAlpha then
+            if float then
+                if savedAlpha[piece] == nil then savedAlpha[piece] = piece:GetAlpha() end
+                piece:SetAlpha(0)
+            elseif savedAlpha[piece] ~= nil then
+                piece:SetAlpha(savedAlpha[piece])
+                savedAlpha[piece] = nil
+            end
+        end
+    end
+end
+
 -- Its textures are hidden rather than faded: its style refresh re-sets their
 -- alpha (ApplyShellStyle), but never shows or hides them. The border frame is
 -- faded: its painter re-points and re-colors it, and leaves its alpha alone.
@@ -278,17 +297,20 @@ local function ChromeFrames()
     return {
         map.NavBar, border.CloseButton, border.MaximizeMinimizeFrame, border.Tutorial,
         border.PortraitContainer, SearchHolder(map),
+        -- The map filter (the ▾ at the canvas's top right) and its pin button.
+        map.WorldMapTrackingOptionsButton, map.WorldMapTrackingPinButton,
     }
 end
 
 local hookedChrome = {}
 local floatingNow = false   -- what ApplyFloat last decided, for the OnShow hooks
 
+-- Not marked for showing again: only what was up when the bare view began is
+-- put back. Something its owner showed meanwhile may be something a skin
+-- keeps hidden (EllesmereUI hides the portrait Blizzard keeps re-showing), and
+-- its owner shows it again itself if it wants it.
 local function KeepHidden(frame)
-    if floatingNow then
-        frame:Hide()
-        hookedChrome[frame] = "hid"   -- (so leaving floating shows it again)
-    end
+    if floatingNow then frame:Hide() end
 end
 
 local function ApplyChrome(float)
@@ -343,10 +365,7 @@ local function ApplyFloat()
     local float = FloatOn() and not Maximized() and not QuestLogOpen()
     local was = floatingNow
     floatingNow = float
-    local alpha = float and 0 or 1
-    for _, piece in pairs(ArtPieces()) do
-        if piece.SetAlpha then piece:SetAlpha(alpha) end
-    end
+    ApplyArt(float)
     ApplyEUIShell(float)
     ApplyChrome(float)
     if float then
