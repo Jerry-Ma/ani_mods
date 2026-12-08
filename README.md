@@ -1322,7 +1322,9 @@ both toggleable in **General**.
   breadcrumb, close/maximize buttons, help ring and OpenMap's title search are hidden and
   kept hidden by `OnShow` hooks. The 67px title band is given to the canvas by
   post-hooking Blizzard's `UpdateSpacerFrameAnchoring` (spacer height 0, then
-  `OnFrameSizeChanged`), but not in combat. M closes the map. Neither feature writes to
+  `OnFrameSizeChanged`), but not in combat. M closes the map. The quest log's
+  side-panel arrow switches views: with the log open you get the full window, and with
+  it closed the bare map (the log's rows floating over the world looked broken). Neither feature writes to
   the panel manager or `UISpecialFrames`: OpenMap's `Window.lua` records how doing that
   tainted the map's closing in combat (its group-member pins are protected).
 - **Hide Event Button** — hides `MinimapBackdrop.ExternalEventURLButton`, Blizzard's

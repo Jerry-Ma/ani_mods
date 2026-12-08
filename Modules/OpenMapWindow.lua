@@ -327,10 +327,20 @@ local function RestoreBand(map)
     if map.UpdateSpacerFrameAnchoring then map:UpdateSpacerFrameAnchoring() end
 end
 
+-- The quest log's side-panel toggle (the arrow at the map's bottom right)
+-- doubles as the switch between the two views: log closed is the minimal
+-- map, log open is the full window -- the log is a panel of the window, and
+-- floating its rows over the world reads as a mistake rather than a look.
+local function QuestLogOpen()
+    local map = Map()
+    local log = map and map.QuestLog
+    return log and log:IsShown() or false
+end
+
 local function ApplyFloat()
     local map = Map()
     if not map then return end
-    local float = FloatOn() and not Maximized()
+    local float = FloatOn() and not Maximized() and not QuestLogOpen()
     local was = floatingNow
     floatingNow = float
     local alpha = float and 0 or 1
@@ -363,6 +373,11 @@ local function InstallFloat()
     if border and border.SetBorder then _G.hooksecurefunc(border, "SetBorder", ApplyFloat) end
     if map.UpdateSpacerFrameAnchoring then
         _G.hooksecurefunc(map, "UpdateSpacerFrameAnchoring", CollapseBand)
+    end
+    local log = map.QuestLog
+    if log then
+        log:HookScript("OnShow", ApplyFloat)
+        log:HookScript("OnHide", ApplyFloat)
     end
 end
 
@@ -421,6 +436,8 @@ function OpenMapWindow:GetInfoRows()
             help  = "The map only: no border or backdrop, and no title row, "
                  .. "breadcrumb or window buttons -- the map takes their space. "
                  .. "OpenMap's buttons on the map's edges stay. M closes it. "
+                 .. "The quest log's arrow at the bottom right switches views: "
+                 .. "log open is the full window, log closed the bare map. "
                  .. "Windowed map only; the maximized map is left as it is.",
         },
         {
