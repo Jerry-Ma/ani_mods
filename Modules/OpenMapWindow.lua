@@ -13,27 +13,36 @@
 --
 -- ── Pinned ───────────────────────────────────────────────────────────────────
 --
--- What closes the map without being asked to is CloseWindows -- Escape's
--- CloseAllWindows, and the game's own close-everything on loss of control.
--- It closes the left panel (the map) FIRST and then the centre, right and
--- special frames, so at the moment the map's OnHide fires inside it, those
--- others are still up. That is the test: if anything else was open, this
--- Escape was for that, and the map is put back (ShowUIPanel, the game's own
--- way to open a panel, one frame later). If the map was the only thing open,
--- Escape was for the map and it closes as usual -- so Escape still reaches the
--- game menu after it.
+-- Every close of the windowed map is put back one frame later (ShowUIPanel,
+-- the game's own way to open a panel) unless it was ASKED for: M
+-- (ToggleWorldMap), L (ToggleQuestLog) or the window's close button, each
+-- post-hooked and all running in the same frame as the hide.
 --
--- M, the map's close button, and another window taking the map's place are
--- not CloseWindows and are left alone: those are asking for it to go. A put
--- back that lands in combat waits for combat to end -- the map's protected
--- pins make opening it then the same risk as closing it.
---
--- Bags are the one thing the test can't see: CloseAllWindows closes them
+-- One more exception keeps Escape useful. CloseWindows (Escape's
+-- CloseAllWindows) closes the left panel -- the map -- first and the others
+-- after, so at the map's OnHide whatever else was open is still up. If
+-- nothing was, that Escape was for the map, and it closes, so the next Escape
+-- reaches the game menu. Bags are the blind spot: CloseAllWindows closes them
 -- before CloseWindows starts, so map + bags + Escape closes both.
+--
+-- Not put back: when another window has taken the left slot (putting the map
+-- back through the panel manager would close the window you just opened);
+-- when it is hidden again within a second of a put back (something keeps
+-- closing it, and a fight is worse than letting go); and the maximized map.
+-- A put back that lands in combat waits for combat to end -- the map's
+-- protected pins make opening it then the same risk as closing it.
+--
+-- (The first version recognized Escape from the call stack in OnHide. It
+-- didn't work in game; the hide arrives through the panel manager's secure
+-- delegate, and the order of hooks in one frame is the sturdier signal.)
 --
 -- ── Floating ─────────────────────────────────────────────────────────────────
 --
--- The window's art made invisible -- its nine-slice border, backdrop, title
+-- With EllesmereUIBlizzardSkin, what you see is ITS shell, not Blizzard's art
+-- (which it has already faded) -- the first version only touched Blizzard's
+-- pieces and so changed nothing but a tint. Its shell is handled below.
+--
+-- Blizzard's art made invisible -- its nine-slice border, backdrop, title
 -- strip, portrait and inset edges -- with SetAlpha(0), not Hide: Blizzard
 -- shows and re-borders these itself (SetBorder on maximize/minimize,
 -- SetPortraitShown), and alpha survives all of that without a fight. The close
@@ -78,9 +87,13 @@ end
 -- Pinned
 -- ---------------------------------------------------------------------------
 
-local hidByClose = false     -- the map went down inside the current CloseWindows
-local othersOpen = false     -- ... while something else was still up
+local explicitClose = false  -- M, L or the close button asked for this close
+local viaCloseWindows = false -- CloseWindows (Escape) ran in the same frame
+local othersOpen = false     -- something besides the map was up when it hid
+local deciding = false       -- a decision is queued for the next frame
+local lastReopen = 0         -- GetTime() of the last put back
 local pendingReopen = false  -- a put back that combat is holding up
+local REOPEN_GUARD = 1       -- seconds: hidden again this soon after a put back = stop fighting
 
 local function AnySpecialShown()
     for _, name in ipairs(_G.UISpecialFrames or {}) do
@@ -103,35 +116,63 @@ local function Reopen()
         pendingReopen = true
         return
     end
+    -- A window that took the left slot is the one you just opened: putting
+    -- the map back through the panel manager would close it again.
+    local left = _G.GetUIPanel("left")
+    if left and left ~= map then return end
+    lastReopen = _G.GetTime()
     _G.ShowUIPanel(map)
 end
 
--- Whether this OnHide is running inside CloseWindows. A pre-hook on it can't
--- be had without replacing a secure global, so the call stack is asked
--- instead -- once per map close, which is rare. ("CloseAllWindows" does not
--- contain the plain name, and calls CloseWindows anyway.)
-local function InsideCloseWindows()
-    local stack = _G.debugstack(2, 30, 0) or ""
-    return stack:find("CloseWindows", 1, true) ~= nil
+-- One frame after the map hid, everything that happened in that frame is in:
+-- an explicit close's hook, CloseWindows' post-hook, OpenMap's own hide-and-
+-- show (which leaves the map shown again).
+local function Decide()
+    deciding = false
+    local map = Map()
+    local explicit, escape, others = explicitClose, viaCloseWindows, othersOpen
+    explicitClose, viaCloseWindows, othersOpen = false, false, false
+    if not map or map:IsShown() or not PinOn() or explicit then return end
+    -- Escape with nothing else open was for the map.
+    if escape and not others then return end
+    -- Hidden again right after a put back: something keeps closing it, and a
+    -- fight is worse than letting it go.
+    if _G.GetTime() - lastReopen < REOPEN_GUARD then return end
+    Reopen()
+end
+
+-- Only while a decision is queued: these run on opening too (M opens the map
+-- as well as closing it), and a flag left over from that would excuse the
+-- next unasked-for close.
+local function MarkExplicit()
+    if deciding then explicitClose = true end
 end
 
 local function InstallPin()
     local map = Map()
+    -- The map's maximized state is Blizzard's to manage; pinning is for the
+    -- window. Read when it hides, since the hide itself can change it.
+    local wasMaximized = false
+    map:HookScript("OnShow", function() wasMaximized = Maximized() end)
     map:HookScript("OnHide", function()
-        if InsideCloseWindows() then
-            hidByClose = true
-            othersOpen = OtherPanelsOpen()
+        if not PinOn() or wasMaximized then return end
+        -- The others are still up at this moment even inside CloseWindows: it
+        -- closes the left panel (the map) first.
+        othersOpen = OtherPanelsOpen()
+        if not deciding then
+            deciding = true
+            _G.C_Timer.After(0, Decide)
         end
     end)
 
-    -- Post-hook: CloseWindows has finished, every window it was going to close
-    -- is closed, and the map can be put back without it being closed again.
+    -- The ways of asking for the map to close. Post-hooks all run in the same
+    -- frame as the hide, before Decide.
+    _G.hooksecurefunc("ToggleWorldMap", MarkExplicit)
+    _G.hooksecurefunc("ToggleQuestLog", MarkExplicit)
+    local close = map.BorderFrame and map.BorderFrame.CloseButton
+    if close then close:HookScript("OnClick", MarkExplicit) end
     _G.hooksecurefunc("CloseWindows", function()
-        local reopen = hidByClose and othersOpen
-        hidByClose, othersOpen = false, false
-        if reopen and PinOn() and not Maximized() then
-            _G.C_Timer.After(0, Reopen)
-        end
+        if deciding then viaCloseWindows = true end
     end)
 end
 
@@ -158,18 +199,68 @@ local function ArtPieces()
     return pieces
 end
 
+-- EllesmereUIBlizzardSkin's shell on the map, when it has built one. Its
+-- Skin_WorldMap fades Blizzard's art above (so those alone change nothing you
+-- can see) and draws a shell of its own: a backdrop texture, a black overlay,
+-- a Modern-style fill and a title bar on WorldMapFrame itself, and an overlay
+-- frame (atlasBorderFrame) carrying the window border. It keeps them in its
+-- window engine's per-frame data, reached the way its own files reach it:
+-- the module namespace's WSkin.FFD.
+local function EUIShell()
+    local EUI = _G.EllesmereUI
+    local mods = type(EUI) == "table" and EUI._ModuleNS
+    local ns = type(mods) == "table" and mods.EllesmereUIBlizzardSkin
+    local wskin = type(ns) == "table" and ns.WSkin
+    local ffd = type(wskin) == "table" and wskin.FFD
+    local map = Map()
+    local d = type(ffd) == "table" and map and ffd[map]
+    return type(d) == "table" and d or nil
+end
+
+-- Its textures are hidden rather than faded: its style refresh re-sets their
+-- alpha (ApplyShellStyle), but never shows or hides them. The border frame is
+-- faded: its painter re-points and re-colors it, and leaves its alpha alone.
+local SHELL_TEXTURES = { "bg", "bgOverlay", "modernBg", "topBar" }
+local hiddenShell = {}
+
+local function ApplyEUIShell(float)
+    local d = EUIShell()
+    if not d then return end
+    for _, key in ipairs(SHELL_TEXTURES) do
+        local tex = d[key]
+        if tex then
+            if float then
+                if tex:IsShown() then tex:Hide(); hiddenShell[tex] = true end
+            elseif hiddenShell[tex] then
+                tex:Show(); hiddenShell[tex] = nil
+            end
+        end
+    end
+    local border = d.atlasBorderFrame
+    if border and border.SetAlpha then border:SetAlpha(float and 0 or 1) end
+end
+
 local function ApplyFloat()
-    local alpha = FloatOn() and 0 or 1
+    local float = FloatOn()
+    local alpha = float and 0 or 1
     for _, piece in pairs(ArtPieces()) do
         if piece.SetAlpha then piece:SetAlpha(alpha) end
     end
+    ApplyEUIShell(float)
+end
+
+-- Also a frame later: the skin may build or redo its shell in a show hook of
+-- its own that runs after this one.
+local function ApplyFloatSoon()
+    ApplyFloat()
+    _G.C_Timer.After(0, ApplyFloat)
 end
 
 local function InstallFloat()
     local map = Map()
-    map:HookScript("OnShow", ApplyFloat)
+    map:HookScript("OnShow", ApplyFloatSoon)
     for _, method in ipairs({ "Maximize", "Minimize" }) do
-        if map[method] then _G.hooksecurefunc(map, method, ApplyFloat) end
+        if map[method] then _G.hooksecurefunc(map, method, ApplyFloatSoon) end
     end
     local border = map.BorderFrame
     if border and border.SetBorder then _G.hooksecurefunc(border, "SetBorder", ApplyFloat) end

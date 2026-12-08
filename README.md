@@ -1310,16 +1310,17 @@ both toggleable in **General**.
   keeps NPC plates off whatever the setting says, and the tooltip says so.
 - **OpenMap Window** (Forever) — two looks for OpenMap's windowed map, also offered in
   OpenMap's own menu (Look tab) through `OpenMapAPI.RegisterMenuToggle`. **Keep open**:
-  Escape closes your other windows and leaves the map up, while M, the close button, or
-  Escape with only the map open still close it. **Floating**: the window's nine-slice,
-  backdrop, title strip, portrait and inset edges go to alpha 0, and the buttons and
-  OpenMap's drag bar and grips stay. Neither writes to the panel manager or
-  `UISpecialFrames`. OpenMap's `Window.lua` records how doing that tainted the map's
-  closing in combat (its group-member pins are protected). The pin instead tells
-  `CloseWindows` apart from other closes in the map's `OnHide` (via the call stack). Since
-  `CloseWindows` closes the left panel first, it can see whether anything else was still
-  open, and puts the map back with `ShowUIPanel` after the `CloseWindows` post-hook,
-  waiting out combat. Bags close before `CloseWindows` runs, so map + bags + Escape closes both.
+  every close of the windowed map is undone a frame later with `ShowUIPanel`, unless it
+  was asked for. M (`ToggleWorldMap`), L (`ToggleQuestLog`) and the close button are
+  post-hooked and count as asking, and so does Escape when the map was the only thing
+  open. It isn't put back when another window took the left slot, when it was hidden
+  again within a second of a put back, or when the map was maximized. In combat it waits
+  until combat ends. **Floating**: with EllesmereUIBlizzardSkin, the visible window is
+  *its* shell, not Blizzard's already-faded art, so the shell's textures are hidden and
+  its border frame faded (`EllesmereUI._ModuleNS.EllesmereUIBlizzardSkin.WSkin.FFD[WorldMapFrame]`).
+  Blizzard's own pieces go to alpha 0 as well, for a stock UI. Neither feature writes to
+  the panel manager or `UISpecialFrames`: OpenMap's `Window.lua` records how doing that
+  tainted the map's closing in combat (its group-member pins are protected).
 - **Hide Event Button** — hides `MinimapBackdrop.ExternalEventURLButton`, Blizzard's
   glowing minimap button for an out-of-game event page (活动 on zhCN, tooltip
   `GAMEMENU_EXTERNALEVENT`). Blizzard re-shows it from its own `Refresh()` on
