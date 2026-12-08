@@ -1318,7 +1318,11 @@ both toggleable in **General**.
   until combat ends. **Floating**: with EllesmereUIBlizzardSkin, the visible window is
   *its* shell, not Blizzard's already-faded art, so the shell's textures are hidden and
   its border frame faded (`EllesmereUI._ModuleNS.EllesmereUIBlizzardSkin.WSkin.FFD[WorldMapFrame]`).
-  Blizzard's own pieces go to alpha 0 as well, for a stock UI. Neither feature writes to
+  Blizzard's own pieces go to alpha 0 as well, for a stock UI. It shows the map only: the
+  breadcrumb, close/maximize buttons, help ring and OpenMap's title search are hidden and
+  kept hidden by `OnShow` hooks. The 67px title band is given to the canvas by
+  post-hooking Blizzard's `UpdateSpacerFrameAnchoring` (spacer height 0, then
+  `OnFrameSizeChanged`), but not in combat. M closes the map. Neither feature writes to
   the panel manager or `UISpecialFrames`: OpenMap's `Window.lua` records how doing that
   tainted the map's closing in combat (its group-member pins are protected).
 - **Hide Event Button** — hides `MinimapBackdrop.ExternalEventURLButton`, Blizzard's

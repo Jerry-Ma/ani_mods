@@ -45,9 +45,13 @@
 -- Blizzard's art made invisible -- its nine-slice border, backdrop, title
 -- strip, portrait and inset edges -- with SetAlpha(0), not Hide: Blizzard
 -- shows and re-borders these itself (SetBorder on maximize/minimize,
--- SetPortraitShown), and alpha survives all of that without a fight. The close
--- and maximize buttons stay: they are how a pinned map gets closed. OpenMap's
--- title-bar drag and corner grips are its own frames and keep working.
+-- SetPortraitShown), and alpha survives all of that without a fight.
+--
+-- And it is "the map only": the title row's controls (Blizzard's breadcrumb,
+-- close and maximize buttons and help ring, OpenMap's search) are hidden and
+-- kept hidden, and the 67px title band they sat in is given to the canvas. M
+-- closes the map. OpenMap's tray and the quest log tab sit on the canvas's
+-- edges and stay. Windowed map only.
 --
 -- Both switches are also in OpenMap's own menu (Look tab), through
 -- OpenMapAPI.RegisterMenuToggle.
@@ -240,13 +244,106 @@ local function ApplyEUIShell(float)
     if border and border.SetAlpha then border:SetAlpha(float and 0 or 1) end
 end
 
+-- ── The title band ──────────────────────────────────────────────────────────
+--
+-- Floating is "the map only": no title row, no breadcrumb, no window buttons
+-- (M closes it). The canvas then also takes the 67px band they sat in --
+-- Blizzard's TitleCanvasSpacerFrame, whose bottom edge the canvas hangs from.
+-- OpenMap's tray and the quest log tab are on the canvas's edges and stay.
+
+-- OpenMap's title-bar search keeps its frames to itself (Nav.lua's local
+-- holder). It is the map's child frame holding a SearchBoxTemplate edit box,
+-- and is found that way, once.
+local searchHolder
+local function SearchHolder(map)
+    if searchHolder then return searchHolder end
+    for _, child in ipairs({ map:GetChildren() }) do
+        for _, grand in ipairs({ child:GetChildren() }) do
+            if grand.GetObjectType and grand:GetObjectType() == "EditBox" and grand.Instructions then
+                searchHolder = child
+                return child
+            end
+        end
+    end
+    return nil
+end
+
+-- The title band's controls. Each is hidden, and kept hidden by an OnShow
+-- hook, because their owners show them again on their own schedule (OpenMap's
+-- search on every refresh, Blizzard's buttons on a mode change).
+local function ChromeFrames()
+    local map = Map()
+    local border = map and map.BorderFrame
+    if not border then return {} end
+    return {
+        map.NavBar, border.CloseButton, border.MaximizeMinimizeFrame, border.Tutorial,
+        border.PortraitContainer, SearchHolder(map),
+    }
+end
+
+local hookedChrome = {}
+local floatingNow = false   -- what ApplyFloat last decided, for the OnShow hooks
+
+local function KeepHidden(frame)
+    if floatingNow then
+        frame:Hide()
+        hookedChrome[frame] = "hid"   -- (so leaving floating shows it again)
+    end
+end
+
+local function ApplyChrome(float)
+    for _, frame in pairs(ChromeFrames()) do
+        if frame.Hide then
+            if not hookedChrome[frame] then
+                hookedChrome[frame] = true
+                frame:HookScript("OnShow", KeepHidden)
+            end
+            if float then
+                if frame:IsShown() then frame:Hide(); hookedChrome[frame] = "hid" end
+            elseif hookedChrome[frame] == "hid" then
+                hookedChrome[frame] = true
+                frame:Show()
+            end
+        end
+    end
+end
+
+-- Blizzard's UpdateSpacerFrameAnchoring, with no band (its height is that
+-- file's TITLE_CANVAS_SPACER_FRAME_HEIGHT, 67, here 0). Post-hooked, so every
+-- time Blizzard lays the spacer out (quest log in or out, a resize) the band
+-- comes off again, and then the canvas is fitted to its new size the way
+-- Blizzard's own pass ends.
+local function CollapseBand()
+    local map = Map()
+    if not (floatingNow and map and map.TitleCanvasSpacerFrame) then return end
+    if _G.InCombatLockdown() and map:IsProtected() then return end
+    local log = map.QuestLog
+    local right = -3 - ((log and log:IsShown() and map.questLogWidth) or 0)
+    map.TitleCanvasSpacerFrame:SetPoint("BOTTOMRIGHT", map, "TOPRIGHT", right, 0)
+    if map.OnFrameSizeChanged then map:OnFrameSizeChanged() end
+end
+
+local function RestoreBand(map)
+    if map.UpdateSpacerFrameAnchoring then map:UpdateSpacerFrameAnchoring() end
+end
+
 local function ApplyFloat()
-    local float = FloatOn()
+    local map = Map()
+    if not map then return end
+    local float = FloatOn() and not Maximized()
+    local was = floatingNow
+    floatingNow = float
     local alpha = float and 0 or 1
     for _, piece in pairs(ArtPieces()) do
         if piece.SetAlpha then piece:SetAlpha(alpha) end
     end
     ApplyEUIShell(float)
+    ApplyChrome(float)
+    if float then
+        CollapseBand()
+    elseif was then
+        RestoreBand(map)
+    end
 end
 
 -- Also a frame later: the skin may build or redo its shell in a show hook of
@@ -264,6 +361,9 @@ local function InstallFloat()
     end
     local border = map.BorderFrame
     if border and border.SetBorder then _G.hooksecurefunc(border, "SetBorder", ApplyFloat) end
+    if map.UpdateSpacerFrameAnchoring then
+        _G.hooksecurefunc(map, "UpdateSpacerFrameAnchoring", CollapseBand)
+    end
 end
 
 -- ---------------------------------------------------------------------------
@@ -318,9 +418,10 @@ function OpenMapWindow:GetInfoRows()
             label = "Floating window (no border)",
             get   = function() return ModuleDB().float ~= false end,
             set   = SetFloat,
-            help  = "The window's border, backdrop, title strip and portrait made "
-                 .. "invisible. The close and maximize buttons stay, and OpenMap's "
-                 .. "drag bar and corner grips keep working.",
+            help  = "The map only: no border or backdrop, and no title row, "
+                 .. "breadcrumb or window buttons -- the map takes their space. "
+                 .. "OpenMap's buttons on the map's edges stay. M closes it. "
+                 .. "Windowed map only; the maximized map is left as it is.",
         },
         {
             label = "In OpenMap's menu",
@@ -348,6 +449,9 @@ function OpenMapWindow:Enable()
             pendingReopen = false
             Reopen()
         end
+        -- The band can't be collapsed in combat (the map's protected pins
+        -- lock its layout); a pass that came due then is done now.
+        ApplyFloat()
     end)
 
     AniMods.W.OnReady(ApplyFloat)
