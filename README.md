@@ -230,19 +230,22 @@ arguments.
 
 **It never draws a display of its own.** You've already placed, sized and coloured a
 warning area; a second one from us is another thing to move and another style to keep in
-line. It posts into yours — NSRT's QoL text display first, then BigWigs' message area —
-and when there's neither it stays quiet, because an unpositioned warning nobody asked for
-is worse than no warning.
+line. It posts into yours: NSRT's QoL text display first, then EllesmereUI's Alerts stack,
+then BigWigs' message area. When there's none it stays quiet, because an unpositioned
+warning nobody asked for is worse than no warning.
 
-EllesmereUI is deliberately not in that list, and the comment says so at length so the
-gap reads as a finding rather than an oversight: its combat alert takes no message. The
-frame is an unexported local, the only entry point is `_combatAlertPreview(which)`, and
-what that draws is the words *you* configured for entering or leaving combat. Getting a
-line in would mean overwriting `combatAlertEnterText` and putting it back — corrupting a
-setting of yours to borrow a frame for 1.85 seconds.
+EllesmereUI's alerts (`EllesmereUIQoL_Alerts.lua`) still take no message: `Alerts.Line(id)`
+builds only the ids in its own local list, and borrowing one would put our sentence where
+your talent reminder goes. What's shared is the *place and look*, which is the part that
+matters. The Alerts anchor is the spot you moved in Unlock Mode. Our lines are our own
+frames, drawn the way it draws its own (`ApplyModuleFont` at the "extras" font, outlined,
+22px, HIGH strata, no mouse) and stacked under whichever of its lines are up. They follow
+its lines' show and hide, and step aside during Unlock Mode. The anchor comes from the
+unlock element it registers (`getFrame`), which returns it only while one of its alerts is
+on; otherwise the same spot is worked out from the same saved position.
 
-The two that do take a message are different *kinds* of channel and are used as each was
-built. NSRT's is a list of things true right now, so a line goes up and stays up; BigWigs'
+NSRT's and EllesmereUI's are held displays and BigWigs' is a stream, and each is used as
+it was built. NSRT's is a list of things true right now, so a line goes up and stays up; BigWigs'
 is a stream of things that just happened, so ours is posted once and expires on their
 schedule. One rule serves both: post only when the line differs from the one already up.
 A held display is left alone while nothing changes, and a stream gets exactly one message
@@ -1242,9 +1245,8 @@ both toggleable in **General**.
   bar's own Show Icon setting work, and what carries the colour, since
   EllesmereUIDataBars strips `|cff` codes out of broker text by default. A mismatch also
   goes to whatever on-screen warning display you already have: NSRT's QoL text display
-  (held up while the gear is wrong), else BigWigs' message area (posted once), else
-  nothing. EllesmereUI isn't a channel — its combat alert draws the words *you*
-  configured and takes no message.
+  (held up while the gear is wrong), else EllesmereUI's Alerts stack (held up too), else
+  BigWigs' message area (posted once), else nothing. See the shared warning channel above.
 
   Two things `isEquipped` taught us. It isn't readable at the moment its own event fires,
   so the redraw waits 0.3s — the same delay EllesmereUIBlizzardSkin uses for the same
@@ -1296,6 +1298,28 @@ both toggleable in **General**.
   client startup, so a correction applies after a **full restart**. The module remembers
   the value the session started with and says so in chat and in the panel instead of
   reporting the lock as in effect. Each lock has its own switch; add more to `LOCKS`.
+- **Friendly Plates** — a data bar widget for the two settings a bodyguard or escort quest
+  wants: **left-click** turns friendly NPC nameplates on or off, **right-click** switches
+  the friendly style between Name Only and Nameplate (health bars). These are
+  EllesmereUINameplates' own `showFriendlyNPCs` and `friendlyNameOnly`. Its zone-change
+  pass re-derives the CVars from them, so a CVar written around it would be undone, and
+  this writes its profile and runs its `UpdateFriendlyNameplateSystem`. The setters copy
+  its options rows in `FriendlyPage_Options.lua`, including coming back from Blizzard
+  Default, through `EllesmereUI._ModuleNS.EllesmereUINameplates` the way its options reach
+  it. It refuses in combat (nameplate CVars are protected). Inside instances EllesmereUI
+  keeps NPC plates off whatever the setting says, and the tooltip says so.
+- **OpenMap Window** (Forever) — two looks for OpenMap's windowed map, also offered in
+  OpenMap's own menu (Look tab) through `OpenMapAPI.RegisterMenuToggle`. **Keep open**:
+  Escape closes your other windows and leaves the map up, while M, the close button, or
+  Escape with only the map open still close it. **Floating**: the window's nine-slice,
+  backdrop, title strip, portrait and inset edges go to alpha 0, and the buttons and
+  OpenMap's drag bar and grips stay. Neither writes to the panel manager or
+  `UISpecialFrames`. OpenMap's `Window.lua` records how doing that tainted the map's
+  closing in combat (its group-member pins are protected). The pin instead tells
+  `CloseWindows` apart from other closes in the map's `OnHide` (via the call stack). Since
+  `CloseWindows` closes the left panel first, it can see whether anything else was still
+  open, and puts the map back with `ShowUIPanel` after the `CloseWindows` post-hook,
+  waiting out combat. Bags close before `CloseWindows` runs, so map + bags + Escape closes both.
 - **Hide Event Button** — hides `MinimapBackdrop.ExternalEventURLButton`, Blizzard's
   glowing minimap button for an out-of-game event page (活动 on zhCN, tooltip
   `GAMEMENU_EXTERNALEVENT`). Blizzard re-shows it from its own `Refresh()` on

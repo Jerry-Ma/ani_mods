@@ -139,6 +139,12 @@ ClassTalentsFrame = nil
 ---@type any
 MeetingStoneMainPanel = nil
 
+---OpenMap's public API table (OpenMap\API.lua: `OpenMapAPI = API`), WoW
+---Forever only. OpenMap Window registers its two switches into OpenMap's menu
+---through RegisterMenuToggle and redraws them with RefreshMenuToggles.
+---@type any
+OpenMapAPI = nil
+
 ---Not a Blizzard API: a convention that addons reshaping the minimap define,
 ---returning a shape name ("ROUND", "SQUARE", "TRICORNER-TOPLEFT", ...).
 ---LibDBIcon reads it and so does General's minimap button, both guarded --

@@ -11,25 +11,34 @@
 -- part that differs between callers is the sentence and the key it is filed
 -- under, and both are arguments.
 --
--- ── Why EllesmereUI is not one of these ──────────────────────────────────────
+-- ── EllesmereUI: its alert stack, not its alerts ─────────────────────────────
 --
--- Its combat alert (EllesmereUIQoL.lua, ShowAlert) is the closest thing it
--- has, and it cannot take a message. The frame is an unnamed local that is
--- never exported, the only exported entry point is _combatAlertPreview(which),
--- and what that draws is AlertText(which) -- the words YOU configured for
--- entering or leaving combat, read from EllesmereUIDB. There is no argument
--- for text.
+-- EllesmereUIQoL_Alerts.lua gives Combat Alert, Potion Ready and Unspent
+-- Talents (and Unspent Legacy on Forever) ONE movable anchor -- Unlock Mode's
+-- "Alerts" -- and stacks each alert's line under it. Its lines still take no
+-- message from outside: Alerts.Line(id) only builds ids from its own local
+-- DEFS list, and borrowing one of those would put our sentence where your
+-- talent reminder belongs.
 --
--- Getting a line in would mean overwriting combatAlertEnterText with ours and
--- putting it back afterwards, which corrupts a setting of yours to borrow a
--- frame for 1.85 seconds. Every other EllesmereUI warning -- durability,
--- movement, group death, ready-check mana -- is purpose-built the same way:
--- each formats its own sentence and none takes one.
+-- What CAN be shared is the place and the look, and those are the part that
+-- matters -- "you already placed and styled a warning area" is exactly what
+-- the Alerts anchor is. So our lines are our own frames, drawn the way
+-- EllesmereUI draws its own (ApplyModuleFont at the "extras" font, outlined,
+-- its default 22px, HIGH strata, no mouse) and stacked directly UNDER
+-- whichever of its lines are up. Moving the Alerts anchor in Unlock Mode moves
+-- ours with it. Its anchor frame is reached through the unlock element it
+-- registers (getFrame), which hands it back only while one of its alerts is
+-- switched on; with none on, the same spot is worked out from the same saved
+-- position it would use.
 --
--- So the order is NSRT then BigWigs, and this note is here so the missing
--- first entry reads as a finding rather than an oversight.
+-- It is a held display, like NSRT's: a line stays while its condition is true.
 --
--- ── The two that do take one ─────────────────────────────────────────────────
+-- Order: NSRT, EllesmereUI, BigWigs. NSRT first because that is where these
+-- lines lived before and an NSRT user placed that display for exactly this;
+-- EllesmereUI before BigWigs because a held line fits a standing condition
+-- and BigWigs' stream does not.
+--
+-- ── NSRT and BigWigs ─────────────────────────────────────────────────────────
 --
 -- They are different KINDS of channel and are used as each was built:
 --
@@ -83,6 +92,130 @@ local function BigWigsMessages()
     return plugin
 end
 
+-- ── EllesmereUI alert stack ──────────────────────────────────────────────────
+
+-- EllesmereUIQoL_Alerts.lua's constants, which it keeps local: its default
+-- text size, the gap between stacked lines, and where the anchor sits before
+-- it has ever been moved.
+local EUI_SIZE = 22
+local EUI_GAP = 4
+local EUI_DEFAULT_POS = { point = "CENTER", relPoint = "CENTER", x = 0, y = 169 }
+-- Its line ids, every client's. Order doesn't matter here: ours go under all
+-- of them, so only which are up and how tall they are counts.
+local EUI_LINE_IDS = { "talent", "legacy", "combat", "potion" }
+
+local function EUIAlerts()
+    local EUI = _G.EllesmereUI
+    if type(EUI) ~= "table" then return nil end
+    local alerts = EUI.Alerts
+    if type(alerts) ~= "table" or type(alerts.Line) ~= "function" then return nil end
+    if type(EUI.ApplyModuleFont) ~= "function" or type(EUI.QoLExtrasGet) ~= "function" then
+        return nil
+    end
+    return EUI, alerts
+end
+
+local euiLines = {}       -- key -> { frame, text }, in the order first shown
+local euiOrder = {}
+local euiOwnAnchor        -- used only while no EllesmereUI alert is switched on
+local euiHooked = {}      -- EllesmereUI line frames we follow
+local euiUnlockHeld = false
+
+-- Its anchor, through the unlock element it registers. getFrame hands it back
+-- only while at least one of its alerts is on (nothing of its is built
+-- otherwise), and then ours stands in at the same spot.
+local function EUIAnchor(EUI)
+    local reg = EUI._unlockRegisteredElements
+    local elem = type(reg) == "table" and reg.EUI_CombatAlert
+    if type(elem) == "table" and type(elem.getFrame) == "function" then
+        local ok, frame = _G.pcall(elem.getFrame)
+        if ok and frame then return frame end
+    end
+    if not euiOwnAnchor then
+        euiOwnAnchor = _G.CreateFrame("Frame", nil, _G.UIParent)
+        euiOwnAnchor:EnableMouse(false)
+    end
+    -- AnchorPos, as it reads it: the moved anchor, then the old Combat Alert
+    -- spot, then the default.
+    local pos = EUI.QoLExtrasGet("alertsPos")
+    if type(pos) ~= "table" or not pos.point then pos = EUI.QoLExtrasGet("combatAlertPos") end
+    if type(pos) ~= "table" or not pos.point then pos = EUI_DEFAULT_POS end
+    euiOwnAnchor:SetSize(EUI_SIZE * 7, EUI_SIZE + 14)
+    euiOwnAnchor:ClearAllPoints()
+    euiOwnAnchor:SetPoint(pos.point, _G.UIParent, pos.relPoint or pos.point, pos.x or 0, pos.y or 0)
+    return euiOwnAnchor
+end
+
+local EUILayout
+
+local function FollowEUILine(frame)
+    if euiHooked[frame] then return end
+    euiHooked[frame] = true
+    frame:HookScript("OnShow", function() EUILayout() end)
+    frame:HookScript("OnHide", function() EUILayout() end)
+end
+
+EUILayout = function()
+    local EUI, alerts = EUIAlerts()
+    if not (EUI and alerts) then return end
+    local anchor = EUIAnchor(EUI)
+    local offset = 0
+    for _, id in ipairs(EUI_LINE_IDS) do
+        local line = alerts.Line(id)
+        if line and line.frame then
+            FollowEUILine(line.frame)
+            if line.frame:IsShown() then offset = offset + line.frame:GetHeight() + EUI_GAP end
+        end
+    end
+    for _, key in ipairs(euiOrder) do
+        local line = euiLines[key]
+        if line and line.frame:IsShown() then
+            line.frame:ClearAllPoints()
+            line.frame:SetPoint("TOP", anchor, "TOP", 0, -offset)
+            offset = offset + line.frame:GetHeight() + EUI_GAP
+        end
+    end
+end
+
+local function EUILine(EUI, key)
+    local line = euiLines[key]
+    if line then return line end
+    local f = _G.CreateFrame("Frame", nil, _G.UIParent)
+    f:SetFrameStrata("HIGH")
+    f:SetFrameLevel(60)
+    f:EnableMouse(false)
+    f:Hide()
+    local fs = f:CreateFontString(nil, "OVERLAY")
+    fs:SetPoint("CENTER")
+    line = { frame = f, text = fs }
+    euiLines[key] = line
+    euiOrder[#euiOrder + 1] = key
+
+    -- Unlock Mode hides its own lines while the anchor is being moved; ours
+    -- step aside the same way and come back where it was dropped.
+    if not euiUnlockHeld and type(EUI.RegisterUnlockModeListener) == "function" then
+        euiUnlockHeld = true
+        EUI:RegisterUnlockModeListener("AniMods_Warn", function(active)
+            for _, l in pairs(euiLines) do
+                if l.text:GetText() and l.text:GetText() ~= "" then
+                    l.frame:SetShown(not active)
+                end
+            end
+            if not active then EUILayout() end
+        end)
+    end
+    return line
+end
+
+local function EUIStyle(EUI, line)
+    local outline = (EUI.GetFontOutlineFlag and EUI.GetFontOutlineFlag("extras")) or ""
+    if not outline:find("OUTLINE") then
+        outline = (outline == "") and "OUTLINE" or (outline .. ", OUTLINE")
+    end
+    EUI.ApplyModuleFont(line.text, nil, EUI_SIZE, "extras", outline)
+    line.frame:SetSize(math.max(EUI_SIZE * 7, line.text:GetStringWidth() + 20), EUI_SIZE + 14)
+end
+
 -- `key` is the caller's, and is what keeps two modules' warnings apart: it is
 -- written into another addon's saved variables, so it says whose it is on
 -- sight and one module clearing its line cannot take down another's.
@@ -115,6 +248,32 @@ local BACKENDS = {
             if NSI.QoLTextDisplays[key] == nil then return end
             NSI.QoLTextDisplays[key] = nil
             NSI:UpdateQoLTextDisplay()
+        end,
+    },
+    {
+        title  = "EllesmereUI",
+        detail = "Its Alerts stack -- where Combat Alert and Unspent Talents "
+              .. "appear, moved with Unlock Mode's Alerts anchor. Drawn in its "
+              .. "font and stacked under its own lines; the line stays up "
+              .. "while the thing is true.",
+        Available = function() return EUIAlerts() ~= nil end,
+        Show = function(key, text, icon)
+            local EUI = EUIAlerts()
+            if not EUI then return false end
+            local line = EUILine(EUI, key)
+            line.text:SetText(IconEscape(icon, EUI_SIZE) .. text)
+            line.text:SetTextColor(WARN_COLOR[1], WARN_COLOR[2], WARN_COLOR[3])
+            EUIStyle(EUI, line)
+            line.frame:SetShown(not EUI._unlockActive)
+            EUILayout()
+            return true
+        end,
+        Clear = function(key)
+            local line = euiLines[key]
+            if not line then return end
+            line.text:SetText("")
+            line.frame:Hide()
+            EUILayout()
         end,
     },
     {
@@ -214,15 +373,11 @@ function Warn.SectionRows(getDB, onChange, help)
             label = "Channel",
             value = backend and backend.title or "none detected",
             help  = (backend and (backend.detail .. "\n\n") or "")
-                 .. "Northern Sky Raid Tools first, then BigWigs -- whichever is "
-                 .. "there. Nothing is drawn when neither is: you have already "
-                 .. "placed and styled a warning area, and a second one from us "
-                 .. "would be another thing to position.\n\n"
-                 .. "EllesmereUI is deliberately not in that list. Its combat alert "
-                 .. "is the nearest thing it has and it takes no message -- it "
-                 .. "draws the words you configured for entering and leaving "
-                 .. "combat, and every other EllesmereUI warning writes its own "
-                 .. "sentence the same way.",
+                 .. "Northern Sky Raid Tools first, then EllesmereUI's Alerts "
+                 .. "stack, then BigWigs -- whichever is there. Nothing is drawn "
+                 .. "when none is: you have already placed and styled a warning "
+                 .. "area, and a second one from us would be another thing to "
+                 .. "position.",
         },
     }
 end

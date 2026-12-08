@@ -37,9 +37,9 @@
 -- equipment manager.
 --
 -- And because a bar widget only helps if you look at it, the mismatch also goes
--- into whatever on-screen warning display you already have -- NSRT's, or
--- BigWigs' -- and into none of our own when you have neither. See the warning
--- section below, which also records why EllesmereUI cannot be one of those.
+-- into whatever on-screen warning display you already have -- NSRT's,
+-- EllesmereUI's Alerts stack, or BigWigs' -- and into none of our own when you
+-- have none of them. Warn.lua is where that choice is made.
 
 local AniMods = _G.AniMods
 

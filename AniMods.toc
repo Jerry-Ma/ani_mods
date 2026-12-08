@@ -31,10 +31,12 @@ Modules\DamageMeter.lua
 Modules\EllesmereUIMisc.lua
 Modules\EventButton.lua
 Modules\ExtraButtonClicks.lua
+Modules\FriendlyPlates.lua
 Modules\GearSync.lua
 Modules\GroupRoles.lua
 Modules\MeetingStone.lua
 Modules\NSRTMisc.lua
+Modules\OpenMapWindow.lua
 Modules\PluginButtons.lua
 Modules\ShiftFocus.lua
 Modules\SoundSwitch.lua
