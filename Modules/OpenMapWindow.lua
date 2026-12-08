@@ -297,7 +297,10 @@ local function ChromeFrames()
     return {
         map.NavBar, border.CloseButton, border.MaximizeMinimizeFrame, border.Tutorial,
         border.PortraitContainer, SearchHolder(map),
-        -- The map filter (the ▾ at the canvas's top right) and its pin button.
+        -- The map filter (the ▾ at the canvas's top right) and its pin button:
+        -- Blizzard_WorldMap.lua's AddOverlayFrames stores both on the map
+        -- (forever branch, lines 314 and 321); the annotations predate them.
+        ---@diagnostic disable-next-line: undefined-field
         map.WorldMapTrackingOptionsButton, map.WorldMapTrackingPinButton,
     }
 end
