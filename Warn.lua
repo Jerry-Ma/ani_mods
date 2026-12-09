@@ -207,12 +207,19 @@ local function EUILine(EUI, key)
     return line
 end
 
-local function EUIStyle(EUI, line)
+-- The font has to be on the FontString before any SetText: a bare one has
+-- none, and SetText on it is an error ("Font not set"). Applied on every Show
+-- as well as at creation, so a font change in EllesmereUI reaches the line.
+local function EUIFont(EUI, line)
     local outline = (EUI.GetFontOutlineFlag and EUI.GetFontOutlineFlag("extras")) or ""
     if not outline:find("OUTLINE") then
         outline = (outline == "") and "OUTLINE" or (outline .. ", OUTLINE")
     end
     EUI.ApplyModuleFont(line.text, nil, EUI_SIZE, "extras", outline)
+end
+
+-- After SetText: the width follows the string.
+local function EUISize(line)
     line.frame:SetSize(math.max(EUI_SIZE * 7, line.text:GetStringWidth() + 20), EUI_SIZE + 14)
 end
 
@@ -261,9 +268,10 @@ local BACKENDS = {
             local EUI = EUIAlerts()
             if not EUI then return false end
             local line = EUILine(EUI, key)
+            EUIFont(EUI, line)
             line.text:SetText(IconEscape(icon, EUI_SIZE) .. text)
             line.text:SetTextColor(WARN_COLOR[1], WARN_COLOR[2], WARN_COLOR[3])
-            EUIStyle(EUI, line)
+            EUISize(line)
             line.frame:SetShown(not EUI._unlockActive)
             EUILayout()
             return true
