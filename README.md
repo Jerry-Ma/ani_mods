@@ -1327,6 +1327,11 @@ both toggleable in **General**.
   it closed the bare map (the log's rows floating over the world looked broken). Neither feature writes to
   the panel manager or `UISpecialFrames`: OpenMap's `Window.lua` records how doing that
   tainted the map's closing in combat (its group-member pins are protected).
+- **Render Scale** — a data bar widget that switches Graphics > Render Scale between
+  33% and 100% on a click, for wherever the frame rate matters more than sharpness. It's
+  the `RenderScale` CVar Blizzard's slider writes (its setting applies on write). The low
+  end is clamped to `GetMinRenderScale()`, the slider's own floor. `CVAR_UPDATE` keeps
+  the label right when the slider is moved by hand.
 - **Hide Event Button** — hides `MinimapBackdrop.ExternalEventURLButton`, Blizzard's
   glowing minimap button for an out-of-game event page (活动 on zhCN, tooltip
   `GAMEMENU_EXTERNALEVENT`). Blizzard re-shows it from its own `Refresh()` on

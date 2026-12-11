@@ -38,6 +38,7 @@ Modules\MeetingStone.lua
 Modules\NSRTMisc.lua
 Modules\OpenMapWindow.lua
 Modules\PluginButtons.lua
+Modules\RenderScale.lua
 Modules\ShiftFocus.lua
 Modules\SoundSwitch.lua
 Modules\SpecSwitch.lua
