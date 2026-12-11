@@ -152,10 +152,36 @@ local function SpeakerIcon()
     return resolvedIcons[style] or nil
 end
 
+-- Device names are whatever the OS calls them -- "Speakers (FiiO Q series)",
+-- "LG Ultra HD (NVIDIA High Definition Audio)" -- and a bar slot is not the
+-- place for all of it. Capped in CHARACTERS, not bytes: a device name can be
+-- Chinese, and cutting UTF-8 mid-character draws garbage. The tooltip and the
+-- panel still show the whole name.
+local LABEL_CAP_DEFAULT = 16
+local LABEL_CAP_MIN, LABEL_CAP_MAX = 6, 48
+
+local function LabelCap()
+    return ModuleDB().labelCap or LABEL_CAP_DEFAULT
+end
+
+local function CapLabel(name, cap)
+    local count, cut = 0, nil
+    -- One UTF-8 character: a lead byte and its continuation bytes.
+    for pos in name:gmatch("()[%z\1-\127\194-\244][\128-\191]*") do
+        count = count + 1
+        if count == cap then cut = pos end
+        if count > cap then
+            -- Room for the ellipsis: end one character early.
+            return name:sub(1, cut - 1) .. "…"
+        end
+    end
+    return name
+end
+
 local function UpdateBroker()
     if not ldbObject then return end
     local name = CurrentDeviceName()
-    local part = { text = name or "Unknown" }
+    local part = { text = name and CapLabel(name, LabelCap()) or "Unknown" }
     local icon = SpeakerIcon()
     if icon then
         part.atlas   = icon.atlas
@@ -252,6 +278,17 @@ function SoundSwitch:GetInfoRows()
 
     rows[#rows + 1] = { section = "Status" }
     rows[#rows + 1] = { label = "Current device", value = CurrentDeviceName() or "Unknown" }
+    rows[#rows + 1] = {
+        label = "Label length",
+        min = LABEL_CAP_MIN, max = LABEL_CAP_MAX, step = 1,
+        get = LabelCap,
+        set = function(v)
+            ModuleDB().labelCap = v
+            UpdateBroker()
+        end,
+        help = "The most characters of the device name the bar shows; a "
+            .. "longer name ends in an ellipsis. The tooltip shows it whole.",
+    }
 
     rows[#rows + 1] = { section = "Devices in the cycle" }
     local devices = GetDevices()
